@@ -12,6 +12,7 @@ package(default_visibility = [
 
 exports_files([
     "bit_normalize.py",
+    "hdl_normalize.py",
     "program.sh.tpl",
     "xdc_translate.py",
 ])
@@ -54,4 +55,21 @@ bzl_library(
     name = "private",
     srcs = glob(["*.bzl"]),
     visibility = ["//openxc7:__pkg__"],
+)
+
+py_library(
+    name = "hdl_normalize_lib",
+    srcs = ["hdl_normalize.py"],
+)
+
+py_binary(
+    name = "hdl_normalize",
+    srcs = ["hdl_normalize.py"],
+)
+
+py_test(
+    name = "hdl_normalize_test",
+    size = "small",
+    srcs = ["hdl_normalize_test.py"],
+    deps = [":hdl_normalize_lib"],
 )

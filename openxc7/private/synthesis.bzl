@@ -4,6 +4,27 @@
 load(":providers.bzl", "OpenXC7ProjectInfo", "OpenXC7SynthInfo")
 load(":toolchain.bzl", "TOOLCHAIN_TYPE")
 
+def _normalized(ctx, src):
+    """Declares and writes the comment-free copy of one Verilog source.
+
+    Args:
+        ctx: the vivado_synthesis rule context.
+        src: a Verilog or SystemVerilog source File.
+
+    Returns:
+        The File that holds the normalized copy, with the source's name.
+    """
+    out = ctx.actions.declare_file("%s_normalized/%s" % (ctx.label.name, src.short_path))
+    ctx.actions.run(
+        executable = ctx.executable._hdl_normalize,
+        arguments = [src.path, out.path],
+        inputs = [src],
+        outputs = [out],
+        mnemonic = "HdlNormalize",
+        progress_message = "Removing the comments of %s" % src.short_path,
+    )
+    return out
+
 def _vivado_synthesis_impl(ctx):
     project = ctx.attr.project[OpenXC7ProjectInfo]
     tc = ctx.toolchains[TOOLCHAIN_TYPE].openxc7
@@ -34,6 +55,16 @@ def _vivado_synthesis_impl(ctx):
 
     hdrs = project.hdrs.to_list()
     include_dirs = project.include_dirs + sorted({h.dirname: None for h in hdrs}.keys())
+
+    # Each normalized copy lives in this target's own directory, so a
+    # relative `include in it would no longer find the files beside its
+    # source. The source directories are added to the include path.
+    synth_srcs = []
+    if ctx.attr.normalize_sources:
+        include_dirs = include_dirs + sorted({f.dirname: None for f in v_srcs + sv_srcs}.keys())
+        v_srcs = [_normalized(ctx, f) for f in v_srcs]
+        sv_srcs = [_normalized(ctx, f) for f in sv_srcs]
+        synth_srcs = v_srcs + sv_srcs
     defines = ["-D" + d for d in project.defines]
     inc_dirs = ["-I" + d for d in include_dirs]
 
@@ -85,7 +116,10 @@ def _vivado_synthesis_impl(ctx):
     ctx.actions.run(
         executable = tc.yosys.executable,
         arguments = yosys_args,
-        inputs = depset([script] + hdrs, transitive = [project.srcs]),
+        inputs = depset(
+            [script] + hdrs + synth_srcs + vhdl_srcs,
+            transitive = [] if ctx.attr.normalize_sources else [project.srcs],
+        ),
         tools = [tc.yosys.files],
         outputs = [netlist, log],
         mnemonic = "YosysSynth",
@@ -118,6 +152,30 @@ vivado_synthesis(
             mandatory = True,
             providers = [OpenXC7ProjectInfo],
             doc = "The vivado_project to synthesise.",
+        ),
+        "normalize_sources": attr.bool(
+            default = False,
+            doc = """Synthesise comment-free copies of the Verilog sources.
+
+When set, every Verilog and SystemVerilog source first goes through a
+small tool that removes ordinary comments and trailing whitespace, and
+Yosys reads its output. An edit that changes only comments then leaves
+the synthesis action's inputs unchanged, and Bazel takes the netlist
+from the cache instead of running Yosys again.
+
+The tool keeps every line, so Yosys reports errors at the source's line
+numbers, and keeps comments that start with `synthesis`, `synopsys`,
+`pragma`, `translate_off`, `translate_on` or `yosys`. Yosys's messages
+name the copy, under this target's `<name>_normalized` directory. VHDL
+sources are not normalized.
+
+This attribute has no counterpart in rules_vivado.
+""",
+        ),
+        "_hdl_normalize": attr.label(
+            default = "//openxc7/private:hdl_normalize",
+            executable = True,
+            cfg = "exec",
         ),
     },
     toolchains = [TOOLCHAIN_TYPE],
