@@ -70,6 +70,33 @@ vivado_program_device(
     deps = [":blinky_pnr"],
 )
 
+# The same design with normalize_sources: Yosys reads comment-free copies
+# of the sources. The bitstream must not change.
+vivado_synthesis(
+    name = "blinky_normalized_synth",
+    normalize_sources = True,
+    project = ":blinky",
+)
+
+vivado_place_and_route(
+    name = "blinky_normalized_pnr",
+    synthesis = ":blinky_normalized_synth",
+)
+
+sh_test(
+    name = "normalized_same_bitstream_test",
+    size = "small",
+    srcs = ["same_bitstream_test.sh"],
+    args = [
+        "$(rootpath :blinky_pnr)",
+        "$(rootpath :blinky_normalized_pnr)",
+    ],
+    data = [
+        ":blinky_normalized_pnr",
+        ":blinky_pnr",
+    ],
+)
+
 # The same design through rules_vivado's own rules, which run on the
 # emulated Vivado that MODULE.bazel registers.
 vivado_emulated_project(

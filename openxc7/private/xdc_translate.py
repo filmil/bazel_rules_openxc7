@@ -81,13 +81,28 @@ def select(selector, ports):
 
 
 def translate_line(line, ports):
-    """Returns the lines one XDC line becomes."""
-    code = line.split("#", 1)[0].rstrip(" ;") if not line.lstrip().startswith("#") else ""
+    """Returns the lines one XDC line becomes.
+
+    Comments, blank lines and trailing whitespace are dropped, so that an
+    edit to them leaves the output unchanged. Bazel then finds the place
+    and route action unchanged and takes its result from the cache.
+
+    Args:
+        line: one line of a Vivado XDC file.
+        ports: the top module's ports, from netlist_ports().
+
+    Returns:
+        The nextpnr constraint lines for `line`: none for a comment or a
+        blank line, one per port for a port selector, else one.
+    """
+    code = line.split("#", 1)[0].rstrip(" ;\t") if not line.lstrip().startswith("#") else ""
+    if not code.strip():
+        return []
     if re.search(r"\[\s*get_(nets|pins)\b", code):
-        return ["# " + line + "  (unsupported selector by nextpnr)"]
+        return ["# " + code.strip() + "  (unsupported selector by nextpnr)"]
     match = SELECTOR.search(code)
     if not match:
-        return [line]
+        return [code]
     names = select(match.group(1), ports)
     return [
         code[: match.start()] + "[get_ports %s]" % name + code[match.end():]

@@ -56,12 +56,20 @@ class XdcTranslateTest(unittest.TestCase):
 
     def test_other_lines_pass_through(self):
         for line in [
-            "# a comment [all_inputs]",
             "set_property CFGBVS VCCO [current_design]",
             "create_clock -period 10 [get_ports clk]",
-            "",
         ]:
-            self.assertEqual(len(self.tr(line)), 1, line)
+            self.assertEqual(self.tr(line), [line], line)
+
+    def test_comments_and_blank_lines_dropped(self):
+        for line in ["# a comment [all_inputs]", "   # indented", "", "   "]:
+            self.assertEqual(self.tr(line), [], line)
+
+    def test_trailing_comment_dropped(self):
+        self.assertEqual(
+            self.tr("set_property CFGBVS VCCO [current_design] ;# old note"),
+            self.tr("set_property CFGBVS VCCO [current_design]  # a new note"),
+        )
 
     def test_unknown_port_is_kept(self):
         self.assertEqual(

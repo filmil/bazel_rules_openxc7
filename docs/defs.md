@@ -195,7 +195,7 @@ vivado_project(
 <pre>
 load("@rules_openxc7//openxc7:defs.bzl", "vivado_synthesis")
 
-vivado_synthesis(<a href="#vivado_synthesis-name">name</a>, <a href="#vivado_synthesis-project">project</a>)
+vivado_synthesis(<a href="#vivado_synthesis-name">name</a>, <a href="#vivado_synthesis-normalize_sources">normalize_sources</a>, <a href="#vivado_synthesis-project">project</a>)
 </pre>
 
 Synthesises a vivado_project with Yosys (`synth_xilinx`).
@@ -218,6 +218,7 @@ vivado_synthesis(
 | Name  | Description | Type | Mandatory | Default |
 | :------------- | :------------- | :------------- | :------------- | :------------- |
 | <a id="vivado_synthesis-name"></a>name |  A unique name for this target.   | <a href="https://bazel.build/concepts/labels#target-names">Name</a> | required |  |
+| <a id="vivado_synthesis-normalize_sources"></a>normalize_sources |  Synthesise comment-free copies of the Verilog sources.<br><br>When set, every Verilog and SystemVerilog source first goes through a small tool that removes ordinary comments and trailing whitespace, and Yosys reads its output. An edit that changes only comments then leaves the synthesis action's inputs unchanged, and Bazel takes the netlist from the cache instead of running Yosys again.<br><br>The tool keeps every line, so Yosys reports errors at the source's line numbers, and keeps comments that start with `synthesis`, `synopsys`, `pragma`, `translate_off`, `translate_on` or `yosys`. Yosys's messages name the copy, under this target's `<name>_normalized` directory. VHDL sources are not normalized.<br><br>This attribute has no counterpart in rules_vivado.   | Boolean | optional |  `False`  |
 | <a id="vivado_synthesis-project"></a>project |  The vivado_project to synthesise.   | <a href="https://bazel.build/concepts/labels">Label</a> | required |  |
 
 
