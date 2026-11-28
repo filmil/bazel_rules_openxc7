@@ -74,6 +74,21 @@ class NormalizeTest(unittest.TestCase):
         src = "(* keep *) wire w;\n"
         self.assertEqual(normalize(src), src)
 
+    def test_multiline_pragma_kept_verbatim(self):
+        src = "/* synthesis\n   keep_hierarchy\n\n   yes */\nwire w;\n"
+        self.assertEqual(normalize(src), src)
+
+    def test_string_with_escaped_newline_kept(self):
+        src = 'initial $display("a \\\n   b");\n'
+        self.assertEqual(normalize(src), src)
+
+    def test_escaped_identifier_at_end_of_line(self):
+        self.assertEqual(normalize("wire \\foo\\ \nwire b;\n"), "wire \\foo\\ \nwire b;\n")
+
+    def test_macro_continuation(self):
+        src = "`define X a \\\n  b\nwire w;\n"
+        self.assertEqual(normalize(src), "`define X a \\\nb\nwire w;\n")
+
 
 if __name__ == "__main__":
     unittest.main()
