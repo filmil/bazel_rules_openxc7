@@ -4,6 +4,35 @@
 load(":providers.bzl", "OpenXC7ProjectInfo", "OpenXC7SynthInfo")
 load(":toolchain.bzl", "TOOLCHAIN_TYPE")
 
+def _normalized_dir(ctx):
+    """Names the directory, relative to the package, of the normalized copies.
+
+    Args:
+        ctx: the vivado_synthesis rule context.
+
+    Returns:
+        The directory name, `<target name>_normalized`.
+    """
+    return ctx.label.name + "_normalized"
+
+def _tree_path(src):
+    """Gives a source's path inside the normalized tree.
+
+    The tree mirrors the execution root, so a relative `include finds the
+    normalized copy of a file beside the including one.
+
+    Args:
+        src: a source File.
+
+    Returns:
+        src's path relative to the execution root (`external/<repo>/...`
+        for a file of another repository), without the output directory
+        prefix of a generated file.
+    """
+    if src.short_path.startswith("../"):
+        return "external/" + src.short_path[3:]
+    return src.short_path
+
 def _normalized(ctx, src):
     """Declares and writes the comment-free copy of one Verilog source.
 
@@ -14,7 +43,7 @@ def _normalized(ctx, src):
     Returns:
         The File that holds the normalized copy, with the source's name.
     """
-    out = ctx.actions.declare_file("%s_normalized/%s" % (ctx.label.name, src.short_path))
+    out = ctx.actions.declare_file("%s/%s" % (_normalized_dir(ctx), _tree_path(src)))
     ctx.actions.run(
         executable = ctx.executable._hdl_normalize,
         arguments = [src.path, out.path],
@@ -56,12 +85,15 @@ def _vivado_synthesis_impl(ctx):
     hdrs = project.hdrs.to_list()
     include_dirs = project.include_dirs + sorted({h.dirname: None for h in hdrs}.keys())
 
-    # Each normalized copy lives in this target's own directory, so a
-    # relative `include in it would no longer find the files beside its
-    # source. The source directories are added to the include path.
+    # The normalized copies mirror the source tree, so a relative `include
+    # between sources still resolves. An include directory that names part
+    # of the source tree is redirected into the normalized tree, ahead of
+    # the original, which is no longer an input.
     synth_srcs = []
     if ctx.attr.normalize_sources:
-        include_dirs = include_dirs + sorted({f.dirname: None for f in v_srcs + sv_srcs}.keys())
+        root = "%s/%s" % (ctx.bin_dir.path, ctx.label.package) if ctx.label.package else ctx.bin_dir.path
+        tree = "%s/%s" % (root, _normalized_dir(ctx))
+        include_dirs = ["%s/%s" % (tree, d) for d in project.include_dirs] + include_dirs
         v_srcs = [_normalized(ctx, f) for f in v_srcs]
         sv_srcs = [_normalized(ctx, f) for f in sv_srcs]
         synth_srcs = v_srcs + sv_srcs
@@ -157,17 +189,20 @@ vivado_synthesis(
             default = False,
             doc = """Synthesise comment-free copies of the Verilog sources.
 
-When set, every Verilog and SystemVerilog source first goes through a
-small tool that removes ordinary comments and trailing whitespace, and
-Yosys reads its output. An edit that changes only comments then leaves
-the synthesis action's inputs unchanged, and Bazel takes the netlist
-from the cache instead of running Yosys again.
+When set, every Verilog and SystemVerilog source in `srcs` first goes
+through a small tool that removes ordinary comments, empty lines and
+extra whitespace, and Yosys reads its output. An edit that changes only
+those leaves the synthesis action's inputs unchanged, and Bazel takes
+the netlist from the cache instead of running Yosys again.
 
-The tool keeps every line, so Yosys reports errors at the source's line
-numbers, and keeps comments that start with `synthesis`, `synopsys`,
-`pragma`, `translate_off`, `translate_on` or `yosys`. Yosys's messages
-name the copy, under this target's `<name>_normalized` directory. VHDL
-sources are not normalized.
+The tool keeps comments that start with `synthesis`, `synopsys`,
+`pragma`, `translate_off`, `translate_on` or `yosys`, string literals
+and escaped identifiers, exactly as written. Line numbers are not kept:
+Yosys's messages name the copy, under this target's `<name>_normalized`
+directory, which mirrors the source tree.
+
+Not normalized: VHDL sources, and the headers in `hdrs`. A comment edit
+in either still reruns synthesis.
 
 This attribute has no counterpart in rules_vivado.
 """,

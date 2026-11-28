@@ -41,6 +41,23 @@ _PRAGMA = re.compile(
 )
 
 
+# Stands for a newline inside a string or a pragma comment while lines are
+# cleaned up, so that their contents stay exactly as written.
+_KEEP_NEWLINE = "\x00"
+
+
+def _verbatim(token):
+    """Protects a token's newlines from the line clean-up.
+
+    Args:
+        token: a string literal or a pragma comment, as written.
+
+    Returns:
+        The token with each newline replaced by _KEEP_NEWLINE.
+    """
+    return token.replace("\n", _KEEP_NEWLINE)
+
+
 def _is_pragma(body):
     """Tells whether a comment's text is a synthesis pragma.
 
@@ -63,6 +80,9 @@ def normalize(text):
         The file without ordinary comments, empty lines and extra
         whitespace.
     """
+    if _KEEP_NEWLINE in text:
+        # The placeholder would be ambiguous; leave the file as it is.
+        return text
     out = []
     i = 0
     n = len(text)
@@ -76,8 +96,12 @@ def normalize(text):
             while j < n and text[j] not in '"\n':
                 j += 2 if text[j] == "\\" else 1
             j = min(j + 1, n) if j < n and text[j] == '"' else j
-            out.append(text[i:j])
+            out.append(_verbatim(text[i:j]))
             i = j
+        elif c == "\\" and text[i + 1:i + 2] in ("\n", ""):
+            # A backslash at the end of a line continues a macro.
+            out.append("\\")
+            i += 1
         elif c == "\\":
             # An escaped identifier runs to the next whitespace.
             j = i + 1
@@ -96,7 +120,7 @@ def normalize(text):
             j = n if j < 0 else j + 2
             comment = text[i:j]
             if _is_pragma(comment[2:]):
-                out.append(comment)
+                out.append(_verbatim(comment))
             else:
                 if "\n" in comment:
                     out.append("\n")
@@ -115,10 +139,15 @@ def normalize(text):
             i += 1
     kept = []
     for line in "".join(out).split("\n"):
-        line = line.strip(" ")
-        if line or (kept and kept[-1].endswith("\\")):
-            kept.append(line)
-    return "\n".join(kept) + "\n" if kept else ""
+        stripped = line.strip(" ")
+        if stripped.endswith("\\") and line.rstrip(" ") != line:
+            # A space after a backslash ends an escaped identifier; without
+            # it the backslash would continue the line.
+            stripped += " "
+        if stripped or (kept and kept[-1].endswith("\\")):
+            kept.append(stripped)
+    result = "\n".join(kept) + "\n" if kept else ""
+    return result.replace(_KEEP_NEWLINE, "\n")
 
 
 def main(argv):

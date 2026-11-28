@@ -68,8 +68,12 @@ class XdcTranslateTest(unittest.TestCase):
     def test_trailing_comment_dropped(self):
         self.assertEqual(
             self.tr("set_property CFGBVS VCCO [current_design] ;# old note"),
-            self.tr("set_property CFGBVS VCCO [current_design]  # a new note"),
+            self.tr("set_property CFGBVS VCCO [current_design]; # a new note"),
         )
+
+    def test_hash_inside_argument_kept(self):
+        line = "set_property USR_ACCESS {a#b} [current_design]"
+        self.assertEqual(self.tr(line), [line])
 
     def test_unknown_port_is_kept(self):
         self.assertEqual(

@@ -95,7 +95,12 @@ def translate_line(line, ports):
         The nextpnr constraint lines for `line`: none for a comment or a
         blank line, one per port for a port selector, else one.
     """
-    code = line.split("#", 1)[0].rstrip(" ;\t") if not line.lstrip().startswith("#") else ""
+    # Tcl starts a comment only where a command could start: at the start
+    # of the line, or after a semicolon. A # inside an argument stays.
+    if line.lstrip().startswith("#"):
+        code = ""
+    else:
+        code = re.split(r";\s*#", line, maxsplit=1)[0].rstrip(" ;\t")
     if not code.strip():
         return []
     if re.search(r"\[\s*get_(nets|pins)\b", code):
