@@ -186,10 +186,10 @@ vivado_synthesis(
             doc = "The vivado_project to synthesise.",
         ),
         "normalize_sources": attr.bool(
-            default = False,
+            default = True,
             doc = """Synthesise comment-free copies of the Verilog sources.
 
-When set, every Verilog and SystemVerilog source in `srcs` first goes
+On by default. Every Verilog and SystemVerilog source in `srcs` first goes
 through a small tool that removes ordinary comments, empty lines and
 extra whitespace, and Yosys reads its output. An edit that changes only
 those leaves the synthesis action's inputs unchanged, and Bazel takes
@@ -202,7 +202,9 @@ Yosys's messages name the copy, under this target's `<name>_normalized`
 directory, which mirrors the source tree.
 
 Not normalized: VHDL sources, and the headers in `hdrs`. A comment edit
-in either still reruns synthesis.
+in either still reruns synthesis. Set this to `False` to give Yosys the
+sources as they are, for example to see its messages at the original
+line numbers.
 
 This attribute has no counterpart in rules_vivado.
 """,
