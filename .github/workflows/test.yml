@@ -14,7 +14,9 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # The pinned LLVM toolchain's ld.lld links against libxml2.so.2, which
+    # Ubuntu 26.04 (ubuntu-latest since 2026-10) no longer ships.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v7
